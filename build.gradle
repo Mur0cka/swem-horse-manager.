@@ -1,22 +1,18 @@
-buildscript {
-    repositories {
-        maven { url = 'https://maven.minecraftforge.net' }
-        mavenCentral()
-    }
-    dependencies {
-        classpath group: 'net.minecraftforge.gradle', name: 'ForgeGradle', version: '5.1.+', changing: true
-    }
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
 }
-apply plugin: 'net.minecraftforge.gradle'
-apply plugin: 'java'
 
 group = 'ru.swemhm'
 version = '0.1.0'
-archivesBaseName = 'SWEM_Horse_Manager'
+base { archivesName = 'SWEM_Horse_Manager' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
 minecraft {
     mappings channel: 'official', version: '1.18.2'
+}
+repositories {
+    mavenCentral()
 }
 dependencies {
     minecraft 'net.minecraftforge:forge:1.18.2-40.2.0'
