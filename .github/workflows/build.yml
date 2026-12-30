@@ -15,8 +15,8 @@ jobs:
           cache-disabled: true
       - name: Check Forge maven
         run: |
-          for f in unsafe/0.2.0/unsafe-0.2.0.jar unsafe/0.2.0/unsafe-0.2.0.pom unsafe/0.2.0/unsafe-0.2.0.module JarJarMetadata/0.3.19/JarJarMetadata-0.3.19.jar; do
-            echo "DIAG $f $(curl -sS -o /dev/null -w '%{http_code} %{size_download} %{redirect_url}' https://maven.minecraftforge.net/net/minecraftforge/$f)"
+          for u in https://maven.minecraftforge.net/net/minecraftforge/{unsafe/0.2.0/unsafe-0.2.0.jar,JarJarMetadata/0.3.19/JarJarMetadata-0.3.19.jar,JarJarSelector/0.3.19/JarJarSelector-0.3.19.jar,srgutils/0.5.6/srgutils-0.5.6.jar,forge/1.18.2-40.2.0/forge-1.18.2-40.2.0-userdev.jar} https://maven.minecraftforge.net/releases/net/minecraftforge/unsafe/0.2.0/unsafe-0.2.0.jar https://files.minecraftforge.net/maven/net/minecraftforge/unsafe/0.2.0/unsafe-0.2.0.jar; do
+            echo "DIAG $(curl -sSL -o /dev/null -w '%{http_code} %{size_download} %{url_effective}' $u)"
           done
       - run: gradle build --stacktrace
       - uses: actions/upload-artifact@v4
