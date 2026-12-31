@@ -8,6 +8,11 @@ import net.minecraftforge.registries.ForgeRegistries;
 
 /** Доступ к SWEM Addendum по реестру и отражению, без зависимости при сборке. */
 public final class Steeds {
+    /** Свои породы используют сущность тёплокровной, модель подменяется по пути окраса. */
+    public static String entityFor(String breed) {
+        return breed.startsWith("custom/") ? "warmblood" : breed;
+    }
+
     public static Entity create(String breed, Level level) {
         ResourceLocation id = new ResourceLocation("swemaddendum", breed);
         if (!ForgeRegistries.ENTITIES.containsKey(id)) return null;

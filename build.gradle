@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'ru.swemhm'
-version = '0.1.0'
+version = '0.2.0'
 base { archivesName = 'SWEM_Horse_Manager' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
@@ -18,4 +18,7 @@ dependencies {
     minecraft 'net.minecraftforge:forge:1.18.2-40.2.0'
 }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+jar {
+    manifest { attributes('MixinConfigs': 'swemhorsemanager.mixins.json') }
+}
 jar.finalizedBy 'reobfJar'

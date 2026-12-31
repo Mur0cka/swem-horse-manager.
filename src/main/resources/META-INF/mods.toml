@@ -4,7 +4,7 @@ license="All rights reserved"
 
 [[mods]]
 modId="swemhorsemanager"
-version="0.1.0"
+version="0.2.0"
 displayName="SWEM Horse Manager"
 description='''Менеджер пород и окрасов для SWEM Addendum.'''
 

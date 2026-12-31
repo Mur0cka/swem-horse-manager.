@@ -4,9 +4,13 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraftforge.fml.loading.FMLPaths;
+import ru.swemhm.core.Breeds;
 import ru.swemhm.core.Importer;
 
 import java.io.IOException;
+import java.io.Reader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
 
@@ -18,13 +22,31 @@ public final class Catalog {
         return FMLPaths.CONFIGDIR.get().resolve("swem_horse_manager").resolve("breeds");
     }
 
+    private static Path packDir() {
+        return FMLPaths.GAMEDIR.get().resolve("resourcepacks").resolve(PACK);
+    }
+
+    /** Все породы: сначала Addendum, затем свои (ключ custom/имя). */
+    public static Map<String, String> breeds() {
+        Map<String, String> all = new LinkedHashMap<>(Breeds.NAMES);
+        Properties custom = new Properties();
+        try (Reader in = Files.newBufferedReader(packDir().resolve("breeds.properties"), StandardCharsets.UTF_8)) {
+            custom.load(in);
+        } catch (IOException ignored) {
+            // Своих пород ещё нет.
+        }
+        new TreeSet<>(custom.stringPropertyNames()).forEach(id -> all.put("custom/" + id, "* " + custom.getProperty(id)));
+        return all;
+    }
+
     /** Импортирует архивы, включает созданный ресурспак и перезагружает ресурсы. */
     public static void refresh(Runnable done) {
         Minecraft mc = Minecraft.getInstance();
         MESSAGES.clear();
         try {
-            Importer.Report r = Importer.rebuild(zipDir(), FMLPaths.GAMEDIR.get().resolve("resourcepacks").resolve(PACK));
-            MESSAGES.add("Архивов: " + r.archives + ", окрасов: " + r.textures);
+            Importer.Report r = Importer.rebuild(zipDir(), packDir(), ModelCheck::check);
+            Models.clear();
+            MESSAGES.add("Архивов: " + r.archives + ", окрасов: " + r.textures + ", своих пород: " + r.breeds);
             MESSAGES.addAll(r.messages);
         } catch (IOException e) {
             MESSAGES.add("Ошибка импорта: " + e.getMessage());

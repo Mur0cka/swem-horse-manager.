@@ -26,6 +26,7 @@ public class ImporterTest {
         System.out.println("OK: " + what);
     }
     public static void main(String[] args) throws Exception {
+        java.util.function.Function<byte[], String> check = data -> data[0] == '{' ? null : "плохая";
         Path root = Files.createTempDirectory("hm"), in = root.resolve("zips"), pack = root.resolve("pack");
         Files.createDirectories(in);
         zip(in.resolve("My Pack.zip"), png(), "assets/x/arabian/Bay.png", "assets/x/pegasus/sky.png",
@@ -33,7 +34,7 @@ public class ImporterTest {
                 "a/steed_foal/f.png", "../../arabian/evil.png", "pack.png", "Гнедой shire.png");
         zip(in.resolve("bad_png.zip"), new byte[40], "shire/x.png");
         Files.write(in.resolve("broken.zip"), "not a zip".getBytes());
-        Importer.Report r = Importer.rebuild(in, pack);
+        Importer.Report r = Importer.rebuild(in, pack, check);
         r.messages.forEach(System.out::println);
         Path a = pack.resolve("assets/swemhm");
         check(Files.exists(a.resolve("arabian/my_pack__bay.png")), "окрас по папке породы");
@@ -43,8 +44,22 @@ public class ImporterTest {
         check(Files.exists(a.resolve("arabian/my_pack__evil.png")) && !Files.exists(root.resolve("arabian")), "Zip Slip");
         check(Files.list(a.resolve("shire")).count() == 1, "кириллица, повреждённый PNG отклонён");
         check(r.messages.stream().anyMatch(m -> m.startsWith("broken.zip")), "повреждённый архив");
+        try (ZipOutputStream z = new ZipOutputStream(Files.newOutputStream(in.resolve("Unicorn.zip")))) {
+            for (String n : new String[]{"models/entity/u.geo.json", "textures/entity/White.png"}) {
+                z.putNextEntry(new ZipEntry(n));
+                z.write(n.endsWith("json") ? "{}".getBytes() : png());
+                z.closeEntry();
+            }
+        }
+        zip(in.resolve("Two.zip"), "{}".getBytes(), "alpha/a.geo.json", "beta/b.geo.json");
+        zip(in.resolve("nope.zip"), png(), "x.geo.json", "x.png");
+        Importer.Report m = Importer.rebuild(in, pack, check);
+        m.messages.forEach(System.out::println);
+        check(Files.exists(a.resolve("geo/custom/unicorn.geo.json")) && Files.exists(a.resolve("custom/unicorn/white.png")), "новая порода из Bedrock-пака");
+        check(m.breeds == 1 && new String(Files.readAllBytes(pack.resolve("breeds.properties"))).contains("unicorn=Unicorn"), "список своих пород");
+        check(!Files.exists(a.resolve("geo/custom/nope.geo.json")), "плохая модель отклонена");
         Files.delete(in.resolve("My Pack.zip"));
-        Importer.rebuild(in, pack);
+        Importer.rebuild(in, pack, check);
         check(!Files.exists(a.resolve("arabian")), "удаление архива убирает окрасы");
     }
 }

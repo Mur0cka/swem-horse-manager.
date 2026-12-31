@@ -16,7 +16,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import ru.swemhm.Network;
 import ru.swemhm.Steeds;
-import ru.swemhm.core.Breeds;
 
 import java.util.*;
 
@@ -28,6 +27,7 @@ public class ManagerScreen extends Screen {
     private EditBox search;
     private Button summon;
     private Entity preview;
+    private final Map<String, String> names = Catalog.breeds();
     private List<ResourceLocation> coats = new ArrayList<>();
     private int breedScroll, coatScroll;
     private float yaw = 135, zoom = 1;
@@ -48,10 +48,10 @@ public class ManagerScreen extends Screen {
         addRenderableWidget(new Button(16 + w, y, w, 20, new TextComponent("Импорт и обновление"),
                 b -> Catalog.refresh(() -> minecraft.setScreen(new ManagerScreen()))));
         summon = addRenderableWidget(new Button(24 + 2 * w, y, w, 20, new TextComponent("Призвать"), b -> {
-            Network.CHANNEL.sendToServer(new Network.Summon(breed, coat));
+            Network.CHANNEL.sendToServer(new Network.Summon(breed, names.get(breed).replace("* ", ""), coat));
             onClose();
         }));
-        select(breed);
+        select(names.containsKey(breed) ? breed : "arabian");
     }
 
     private void select(String id) {
@@ -59,7 +59,7 @@ public class ManagerScreen extends Screen {
         coats = Catalog.coats(id);
         coatScroll = 0;
         if (!coats.contains(coat)) coat = coats.isEmpty() ? null : coats.get(0);
-        preview = Steeds.create(id, minecraft.level);
+        preview = Steeds.create(Steeds.entityFor(id), minecraft.level);
         apply();
     }
 
@@ -71,7 +71,7 @@ public class ManagerScreen extends Screen {
     private List<String> breeds() {
         String q = search.getValue().toLowerCase(Locale.ROOT);
         List<String> out = new ArrayList<>();
-        Breeds.NAMES.forEach((id, name) -> {
+        names.forEach((id, name) -> {
             if (id.contains(q) || name.toLowerCase(Locale.ROOT).contains(q)) out.add(id);
         });
         return out;
@@ -92,7 +92,7 @@ public class ManagerScreen extends Screen {
         List<String> list = breeds();
         for (int i = 0; i < rows() && i + breedScroll < list.size(); i++) {
             String id = list.get(i + breedScroll);
-            drawString(pose, font, font.plainSubstrByWidth(Breeds.NAMES.get(id), 110), 8, TOP + i * ROW,
+            drawString(pose, font, font.plainSubstrByWidth(names.get(id), 110), 8, TOP + i * ROW,
                     id.equals(breed) ? 0xFFFF55 : 0xCCCCCC);
         }
         drawString(pose, font, "Окрасы: " + coats.size(), coatX(), 24, 0xFFFFFF);

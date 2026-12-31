@@ -5,7 +5,9 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
+import java.util.function.Function;
 import java.util.zip.ZipEntry;
+import java.util.zip.ZipException;
 import java.util.zip.ZipInputStream;
 
 /**
@@ -22,10 +24,12 @@ public final class Importer {
     public static final class Report {
         public int archives;
         public int textures;
+        public int breeds;
         public final List<String> messages = new ArrayList<>();
     }
 
-    public static Report rebuild(Path zipDir, Path packDir) throws IOException {
+    /** modelCheck возвращает причину отказа или null, если модель подходит. */
+    public static Report rebuild(Path zipDir, Path packDir, Function<byte[], String> modelCheck) throws IOException {
         Report report = new Report();
         Files.createDirectories(zipDir);
         Path coats = packDir.resolve("assets").resolve(NAMESPACE);
@@ -40,41 +44,43 @@ public final class Importer {
         }
         Collections.sort(zips);
         Set<String> used = new HashSet<>();
+        Map<String, String> customNames = new TreeMap<>();
         for (Path zip : zips) {
             report.archives++;
             String zipName = zip.getFileName().toString();
             try {
-                importZip(zip, coats, used, report);
-            } catch (IOException | IllegalArgumentException e) {
-                // Кириллические имена в старых ZIP бывают в CP866.
+                Map<String, byte[]> files;
                 try {
-                    if (!(e instanceof IllegalArgumentException)) throw e;
-                    importZip(zip, coats, used, report, Charset.forName("CP866"));
-                } catch (IOException | IllegalArgumentException again) {
-                    report.messages.add(zipName + ": архив повреждён (" + again.getMessage() + ")");
+                    files = read(zip, StandardCharsets.UTF_8);
+                } catch (IllegalArgumentException | ZipException e) {
+                    // Кириллические имена в старых ZIP бывают в CP866.
+                    files = read(zip, Charset.forName("CP866"));
                 }
+                importFiles(zipName, files, coats, used, customNames, modelCheck, report);
+            } catch (IOException | IllegalArgumentException e) {
+                report.messages.add(zipName + ": архив повреждён (" + e.getMessage() + ")");
             }
         }
+        Properties names = new Properties();
+        names.putAll(customNames);
+        try (Writer out = Files.newBufferedWriter(packDir.resolve("breeds.properties"), StandardCharsets.UTF_8)) {
+            names.store(out, null);
+        }
+        report.breeds = customNames.size();
         return report;
     }
 
-    private static void importZip(Path zip, Path coats, Set<String> used, Report report) throws IOException {
-        importZip(zip, coats, used, report, StandardCharsets.UTF_8);
-    }
-
-    private static void importZip(Path zip, Path coats, Set<String> used, Report report, Charset charset) throws IOException {
-        String zipName = zip.getFileName().toString();
-        String zipBase = zipName.substring(0, zipName.length() - 4);
-        int entries = 0, found = 0, skipped = 0;
+    /** Читает в память только PNG и модели с анимациями, с лимитами на размер. */
+    private static Map<String, byte[]> read(Path zip, Charset charset) throws IOException {
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        int entries = 0;
         long total = 0;
-        boolean models = false;
-        Map<Path, byte[]> pending = new LinkedHashMap<>();
         try (ZipInputStream in = new ZipInputStream(Files.newInputStream(zip), charset)) {
             ZipEntry entry;
             byte[] buffer = new byte[8192];
             while ((entry = in.getNextEntry()) != null) {
                 if (++entries > MAX_ENTRIES) throw new IOException("слишком много файлов");
-                String path = entry.getName().replace('\\', '/').toLowerCase(Locale.ROOT);
+                String path = entry.getName().replace('\\', '/');
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 int size = 0, n;
                 while ((n = in.read(buffer)) > 0) {
@@ -83,40 +89,111 @@ public final class Importer {
                     if (size > MAX_FILE || total > MAX_TOTAL) throw new IOException("превышен лимит размера");
                     out.write(buffer, 0, n);
                 }
-                if (entry.isDirectory()) continue;
-                if (path.endsWith(".geo.json") || path.endsWith(".animation.json")) models = true;
-                String file = path.substring(path.lastIndexOf('/') + 1);
-                if (!file.endsWith(".png") || file.equals("pack.png") || path.startsWith("__macosx")) continue;
-                byte[] data = out.toByteArray();
-                if (!isPng(data)) {
-                    report.messages.add(zipName + ": повреждённая картинка " + clean(file.replace(".png", "")));
-                    continue;
-                }
-                String breed = breedOf(path, zipBase);
-                if (breed == null) {
-                    skipped++;
-                    continue;
-                }
-                String stem = file.substring(0, file.length() - 4);
-                boolean wings = stem.endsWith("_wings");
-                if (wings) stem = stem.substring(0, stem.length() - 6);
-                String base = clean(zipBase) + "__" + clean(stem);
-                Path target = coats.resolve(breed).resolve(base + (wings ? "_wings" : "") + ".png");
-                if (!used.add(target.toString())) {
-                    report.messages.add(zipName + ": дубликат " + target.getFileName());
-                    continue;
-                }
-                pending.put(target, data);
-                if (!wings) found++;
+                String lower = path.toLowerCase(Locale.ROOT);
+                if (!entry.isDirectory() && !lower.startsWith("__macosx")
+                        && (lower.endsWith(".png") || lower.endsWith(".geo.json") || lower.endsWith(".animation.json")))
+                    files.put(path, out.toByteArray());
             }
         }
         if (entries == 0) throw new IOException("это не ZIP или он пуст");
+        return files;
+    }
+
+    private static void importFiles(String zipName, Map<String, byte[]> files, Path coats, Set<String> used,
+            Map<String, String> customNames, Function<byte[], String> modelCheck, Report report) throws IOException {
+        String zipBase = zipName.substring(0, zipName.length() - 4);
+        List<String> models = new ArrayList<>();
+        for (String path : files.keySet()) {
+            String lower = path.toLowerCase(Locale.ROOT);
+            if (lower.endsWith(".animation.json"))
+                report.messages.add(zipName + ": свои анимации пока не используются");
+            else if (lower.endsWith(".geo.json") && !lower.substring(lower.lastIndexOf('/') + 1).contains("foal"))
+                models.add(path);
+        }
+        if (models.isEmpty()) importCoats(zipName, zipBase, files, coats, used, report);
+        else for (String model : models) {
+            String dir = model.substring(0, model.lastIndexOf('/') + 1);
+            String file = model.substring(dir.length(), model.length() - ".geo.json".length());
+            // Одна модель: порода называется по архиву. Несколько: по папке или файлу.
+            String name = zipBase;
+            long sameDir = models.stream().filter(m -> m.substring(0, m.lastIndexOf('/') + 1).equals(dir)).count();
+            if (models.size() > 1) name = dir.isEmpty() || sameDir > 1 ? file : new java.io.File(dir).getName();
+            String id = clean(name);
+            if (customNames.containsKey(id)) {
+                report.messages.add(zipName + ": порода с таким именем уже есть: " + name);
+                continue;
+            }
+            String error = modelCheck.apply(files.get(model));
+            if (error != null) {
+                report.messages.add(zipName + ": модель " + file + " не подходит, " + error);
+                continue;
+            }
+            Map<Path, byte[]> pending = new LinkedHashMap<>();
+            for (Map.Entry<String, byte[]> e : files.entrySet()) {
+                String path = e.getKey(), lower = path.toLowerCase(Locale.ROOT);
+                if (!lower.endsWith(".png") || lower.endsWith("pack.png")) continue;
+                if (models.size() > 1 && (sameDir > 1
+                        ? !lower.substring(lower.lastIndexOf('/') + 1).startsWith(file.toLowerCase(Locale.ROOT))
+                        : !path.startsWith(dir))) continue;
+                String stem = lower.substring(lower.lastIndexOf('/') + 1, lower.length() - 4);
+                if (!isPng(e.getValue())) {
+                    report.messages.add(zipName + ": повреждённая картинка " + clean(stem));
+                    continue;
+                }
+                boolean wings = stem.endsWith("_wings");
+                if (wings) stem = stem.substring(0, stem.length() - 6);
+                pending.put(coats.resolve("custom").resolve(id).resolve(clean(stem) + (wings ? "_wings" : "") + ".png"), e.getValue());
+            }
+            long count = pending.keySet().stream().filter(t -> !t.toString().endsWith("_wings.png")).count();
+            if (count == 0) {
+                report.messages.add(zipName + ": у модели " + file + " нет окрасов");
+                continue;
+            }
+            pending.put(coats.resolve("geo").resolve("custom").resolve(id + ".geo.json"), files.get(model));
+            write(pending);
+            customNames.put(id, name);
+            report.textures += count;
+        }
+    }
+
+    private static void write(Map<Path, byte[]> pending) throws IOException {
         for (Map.Entry<Path, byte[]> e : pending.entrySet()) {
             Files.createDirectories(e.getKey().getParent());
             Files.write(e.getKey(), e.getValue());
         }
+    }
+
+    private static void importCoats(String zipName, String zipBase, Map<String, byte[]> files, Path coats,
+            Set<String> used, Report report) throws IOException {
+        int found = 0, skipped = 0;
+        Map<Path, byte[]> pending = new LinkedHashMap<>();
+        for (Map.Entry<String, byte[]> e : files.entrySet()) {
+            String path = e.getKey().toLowerCase(Locale.ROOT);
+            String file = path.substring(path.lastIndexOf('/') + 1);
+            if (!file.endsWith(".png") || file.equals("pack.png")) continue;
+            if (!isPng(e.getValue())) {
+                report.messages.add(zipName + ": повреждённая картинка " + clean(file.replace(".png", "")));
+                continue;
+            }
+            String breed = breedOf(path, zipBase);
+            if (breed == null) {
+                skipped++;
+                continue;
+            }
+            String stem = file.substring(0, file.length() - 4);
+            boolean wings = stem.endsWith("_wings");
+            if (wings) stem = stem.substring(0, stem.length() - 6);
+            String base = clean(zipBase) + "__" + clean(stem);
+            Path target = coats.resolve(breed).resolve(base + (wings ? "_wings" : "") + ".png");
+            if (!used.add(target.toString())) {
+                report.messages.add(zipName + ": дубликат " + target.getFileName());
+                continue;
+            }
+            pending.put(target, e.getValue());
+            if (!wings) found++;
+        }
+        write(pending);
         report.textures += found;
-        if (models) report.messages.add(zipName + ": есть своя модель или анимация, новые породы будут на этапе 2");
         if (skipped > 0) report.messages.add(zipName + ": пропущено PNG без породы: " + skipped);
         if (found == 0) report.messages.add(zipName + ": окрасы не найдены");
     }

@@ -18,7 +18,7 @@ import ru.swemhm.core.Breeds;
 import java.util.function.Supplier;
 
 public final class Network {
-    private static final String VERSION = "1";
+    private static final String VERSION = "2";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(HorseManager.ID, "main"), () -> VERSION, VERSION::equals, VERSION::equals);
 
@@ -28,20 +28,23 @@ public final class Network {
 
     public static class Summon {
         final String breed;
+        final String name;
         final ResourceLocation coat;
 
-        public Summon(String breed, ResourceLocation coat) {
+        public Summon(String breed, String name, ResourceLocation coat) {
             this.breed = breed;
+            this.name = name.length() > 64 ? name.substring(0, 64) : name;
             this.coat = coat;
         }
 
         static void encode(Summon m, FriendlyByteBuf buf) {
-            buf.writeUtf(m.breed, 64);
+            buf.writeUtf(m.breed, 80);
+            buf.writeUtf(m.name, 64);
             buf.writeResourceLocation(m.coat);
         }
 
         static Summon decode(FriendlyByteBuf buf) {
-            return new Summon(buf.readUtf(64), buf.readResourceLocation());
+            return new Summon(buf.readUtf(80), buf.readUtf(64), buf.readResourceLocation());
         }
 
         static void handle(Summon m, Supplier<NetworkEvent.Context> context) {
@@ -55,10 +58,11 @@ public final class Network {
                 say(player, "Призыв доступен в творческом режиме или оператору (/op).");
                 return;
             }
-            if (!Breeds.NAMES.containsKey(m.breed) || !m.coat.getPath().startsWith(m.breed + "/")
+            boolean custom = m.breed.matches("custom/[a-z0-9_-]{1,80}") && m.coat.getNamespace().equals("swemhm");
+            if (!(custom || Breeds.NAMES.containsKey(m.breed)) || !m.coat.getPath().startsWith(m.breed + "/")
                     || !m.coat.getPath().endsWith(".png")) return;
             ServerLevel level = player.getLevel();
-            Entity horse = Steeds.create(m.breed, level);
+            Entity horse = Steeds.create(Steeds.entityFor(m.breed), level);
             if (horse == null) {
                 say(player, "Порода не зарегистрирована на сервере.");
                 return;
@@ -74,6 +78,7 @@ public final class Network {
                 return;
             }
             if (horse instanceof AbstractHorse steed) steed.tameWithName(player);
+            if (custom) horse.setCustomName(new TextComponent(m.name));
             level.addFreshEntity(horse);
         }
 
