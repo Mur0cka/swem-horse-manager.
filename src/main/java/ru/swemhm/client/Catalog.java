@@ -4,6 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.repository.PackRepository;
 import net.minecraftforge.fml.loading.FMLPaths;
+import ru.swemhm.Steeds;
 import ru.swemhm.core.Breeds;
 import ru.swemhm.core.Importer;
 
@@ -28,7 +29,9 @@ public final class Catalog {
 
     /** Все породы: сначала Addendum, затем свои (ключ custom/имя). */
     public static Map<String, String> breeds() {
-        Map<String, String> all = new LinkedHashMap<>(Breeds.NAMES);
+        Map<String, String> all = new LinkedHashMap<>();
+        all.put(Steeds.SWEM, "Обычная SWEM");
+        all.putAll(Breeds.NAMES);
         Properties custom = new Properties();
         try (Reader in = Files.newBufferedReader(packDir().resolve("breeds.properties"), StandardCharsets.UTF_8)) {
             custom.load(in);
@@ -66,6 +69,7 @@ public final class Catalog {
     }
 
     public static List<ResourceLocation> coats(String breed) {
+        if (breed.equals(Steeds.SWEM)) return Steeds.swemCoats();
         List<ResourceLocation> list = new ArrayList<>(Minecraft.getInstance().getResourceManager()
                 .listResources(breed, name -> name.endsWith(".png") && !name.endsWith("_wings.png")));
         list.removeIf(r -> !r.getPath().startsWith(breed + "/") || r.getPath().indexOf('/', breed.length() + 1) >= 0);

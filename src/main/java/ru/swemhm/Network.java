@@ -18,7 +18,7 @@ import ru.swemhm.core.Breeds;
 import java.util.function.Supplier;
 
 public final class Network {
-    private static final String VERSION = "2";
+    private static final String VERSION = "3";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(HorseManager.ID, "main"), () -> VERSION, VERSION::equals, VERSION::equals);
 
@@ -59,7 +59,8 @@ public final class Network {
                 return;
             }
             boolean custom = m.breed.matches("custom/[a-z0-9_-]{1,80}") && m.coat.getNamespace().equals("swemhm");
-            if (!(custom || Breeds.NAMES.containsKey(m.breed)) || !m.coat.getPath().startsWith(m.breed + "/")
+            boolean plain = m.breed.equals(Steeds.SWEM) && m.coat.getNamespace().equals(Steeds.SWEM);
+            if (!(plain || custom || Breeds.NAMES.containsKey(m.breed)) || !m.coat.getPath().startsWith(m.breed + "/")
                     || !m.coat.getPath().endsWith(".png")) return;
             ServerLevel level = player.getLevel();
             Entity horse = Steeds.create(Steeds.entityFor(m.breed), level);

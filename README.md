@@ -1,4 +1,4 @@
-# SWEM Horse Manager 0.2.0 (этап 2)
+# SWEM Horse Manager 0.3.0
 
 Статус: импортер ZIP протестирован отдельно (test/ImporterTest.java).
 Мод целиком ещё не компилировался с Forge и в игре не проверялся.
@@ -28,6 +28,9 @@ H — меню. «Открыть папку ZIP» → положите архи�
 Папки пород: american_quarter_horse, arabian, breton, donkey, fjord, friesian,
 irish_draught, kladruber, knabstrupper, marwari, mule, mustang, pegasus, shire,
 thoroughbred, turkoman, warmblood.
+
+## Обычные лошади SWEM
+Первая строка списка пород «Обычная SWEM»: выбор из встроенных окрасов SWEM.
 
 ## Своя порода
 ZIP с одной моделью Bedrock `*.geo.json` (format_version 1.12.0) и PNG-окрасами:

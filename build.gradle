@@ -4,7 +4,7 @@ plugins {
 }
 
 group = 'ru.swemhm'
-version = '0.2.0'
+version = '0.3.0'
 base { archivesName = 'SWEM_Horse_Manager' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
@@ -15,7 +15,7 @@ repositories {
     mavenCentral()
 }
 dependencies {
-    minecraft 'net.minecraftforge:forge:1.18.2-40.2.0'
+    minecraft 'net.minecraftforge:forge:1.18.2-40.3.0'
 }
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 jar {
